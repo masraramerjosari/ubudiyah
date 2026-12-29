@@ -263,6 +263,37 @@ body:after{right:-125px;bottom:-125px}
   .date-swipe-hint{font-size:10px}
 }
 
+
+/* ===== Pusat publikasi / flyer PDF ===== */
+.publication-wrap{
+  background:linear-gradient(180deg,#fffef9,#f4f5eb);
+  border:2px solid #b7d8c8;border-top:0;border-radius:0 0 22px 22px;
+  padding:18px;box-shadow:0 7px 18px rgba(0,80,60,.10);
+}
+.publication-intro{text-align:center;color:#45675b;font-size:14px;line-height:1.5;margin:2px auto 16px;max-width:620px}
+.publication-label{display:block;font-size:13px;font-weight:850;color:#075b48;margin:0 0 4px}
+.publication-select{max-width:240px;display:block;margin:0 auto 16px;background:#fff}
+.publication-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.publication-card{
+  border:1px solid #d7dfd3;border-radius:17px;padding:16px 13px;text-align:center;
+  background:linear-gradient(145deg,#fff,#f5f5eb);box-shadow:0 4px 12px rgba(0,70,50,.07)
+}
+.publication-icon{font-size:30px}
+.publication-card h3{font-family:Georgia,"Times New Roman",serif;color:#07543f;font-size:17px;margin:8px 0}
+.publication-card p{font-size:12px;color:#61766b;line-height:1.45;min-height:36px}
+.publication-button{width:100%;margin-top:7px}
+.publication-combined{
+  display:block;width:100%;margin:13px auto 0;padding:13px;
+  background:linear-gradient(90deg,#a98216,#d9b83f,#a98216);color:#173e35;
+  border:1px solid #a98216;font-size:14px
+}
+.publication-footnote{text-align:center;color:#748078;font-size:10px;margin:12px 0 0}
+@media(max-width:600px){
+ .publication-wrap{padding:12px 9px}
+ .publication-grid{grid-template-columns:1fr}
+ .publication-card p{min-height:0}
+}
+
 </style>
 </head>
 <body>
@@ -288,7 +319,33 @@ body:after{right:-125px;bottom:-125px}
 <section class="section"><h2 class="section-title"><span class="title-icon">🕋</span>Petugas Sholat Jum'at</h2><div id="jumat"></div></section>
 <p class="notice">Mohon petugas melaksanakan tugasnya sesuai jadwal_copyright@Yasin, M.pd.</p>
 </div>
-<div class="footer-orn" aria-hidden="true"></div><button class="admin-link" onclick="showAdmin()">Akses Admin</button>
+
+<div class="footer-orn" aria-hidden="true"></div>
+<section class="section publication-section" id="publication">
+  <h2 class="section-title"><span class="title-icon">📜</span>Pusat Publikasi Jadwal</h2>
+  <div class="publication-wrap">
+    <p class="publication-intro">Unduh publikasi resmi jadwal ubudiyah Masjid Raden Rahmat dalam format PDF siap cetak.</p>
+    <label class="publication-label" for="flyerYear">Pilih tahun jadwal</label>
+    <select id="flyerYear" class="input publication-select" aria-label="Pilih tahun jadwal"></select>
+    <div class="publication-grid">
+      <article class="publication-card">
+        <div class="publication-icon">🕌</div>
+        <h3>Jadwal Imam Sholat Rawatib</h3>
+        <p>Jadwal imam lima waktu berdasarkan hari selama satu tahun.</p>
+        <button class="btn primary publication-button" type="button" onclick="downloadRawatibPDF()">Unduh PDF Rawatib</button>
+      </article>
+      <article class="publication-card">
+        <div class="publication-icon">🕋</div>
+        <h3>Jadwal Petugas Sholat Jumat</h3>
+        <p>Seluruh jadwal muadzin, bilal, khatib dan imam dalam satu tahun.</p>
+        <button class="btn primary publication-button" type="button" onclick="downloadJumatPDF()">Unduh PDF Jumat</button>
+      </article>
+    </div>
+    <button class="btn publication-combined" type="button" onclick="downloadCombinedPDF()">⬇ Unduh PDF Gabungan</button>
+    <p class="publication-footnote" id="publicationStatus">Data publikasi mengikuti jadwal terbaru yang tersimpan di database.</p>
+  </div>
+</section>
+<button class="admin-link" onclick="showAdmin()">Akses Admin</button>
 </section>
 
 <section id="admin" class="admin">
@@ -316,6 +373,7 @@ body:after{right:-125px;bottom:-125px}
 </div>
 </section>
 </div>
+<script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="supabase-config.js"></script>
 <script>
@@ -592,12 +650,119 @@ async function loadDatabase(){
     }
     jumat=b.data.map(r=>[r.friday_date,r.muadzin,r.bilal,r.khotib_imam]);
     dbReady=true;
+    refreshPublicationYears();
     const note=document.getElementById("prayerSource"); if(note)note.textContent="Waktu sholat KOTA MALANG • database jadwal imam online • metode Kementerian Agama RI";
   }catch(e){
     dbReady=false;
+    refreshPublicationYears();
     console.warn("Database belum siap:",e);
     const note=document.getElementById("prayerSource"); if(note)note.textContent="Database online belum tersambung; menampilkan data bawaan sementara.";
   }
+}
+
+/* ===== Generator flyer PDF resmi Masjid Raden Rahmat ===== */
+function publicationYear(){
+  const el=document.getElementById("flyerYear");
+  const y=Number(el?.value);
+  return Number.isFinite(y)&&y>2000?y:new Date().getFullYear();
+}
+function refreshPublicationYears(){
+  const el=document.getElementById("flyerYear");
+  if(!el)return;
+  const years=[...new Set(jumat.map(x=>Number(String(x[0]).slice(0,4))).filter(y=>y>2000))].sort((a,b)=>b-a);
+  const previous=Number(el.value);
+  const list=years.length?years:[new Date().getFullYear()];
+  el.innerHTML=list.map(y=>`<option value="${y}">${y}</option>`).join("");
+  el.value=list.includes(previous)?String(previous):String(list[0]);
+  const status=document.getElementById("publicationStatus");
+  if(status)status.textContent=`Tersedia ${jumat.filter(x=>String(x[0]).startsWith(String(el.value))).length} jadwal Jumat tahun ${el.value}. Data mengikuti database.`;
+}
+function pdfReady(){
+  if(!window.jspdf?.jsPDF){alert("Fitur PDF belum termuat. Periksa koneksi internet lalu muat ulang halaman.");return null;}
+  return new window.jspdf.jsPDF({orientation:"portrait",unit:"mm",format:"a4"});
+}
+function pdfHeader(doc,title,subtitle,pageNo){
+  const W=210,H=297;
+  doc.setFillColor(250,248,237);doc.rect(0,0,W,H,"F");
+  doc.setDrawColor(169,130,22);doc.setLineWidth(1.2);doc.rect(7,7,W-14,H-14);
+  doc.setDrawColor(0,91,67);doc.setLineWidth(.35);doc.rect(10,10,W-20,H-20);
+  doc.setFillColor(0,91,67);doc.roundedRect(13,13,W-26,43,3,3,"F");
+  doc.setTextColor(239,215,151);doc.setFont("times","bold");doc.setFontSize(10);
+  doc.text("✦  PUBLIKASI RESMI MASJID  ✦",105,22,{align:"center"});
+  doc.setTextColor(255,255,255);doc.setFontSize(19);doc.text("MASJID RADEN RAHMAT",105,33,{align:"center"});
+  doc.setFontSize(10);doc.setFont("helvetica","normal");doc.text("MERJOSARI • MALANG",105,40,{align:"center"});
+  doc.setTextColor(239,215,151);doc.setFont("times","bold");doc.setFontSize(13);doc.text(title,105,50,{align:"center"});
+  doc.setTextColor(20,65,52);doc.setFont("helvetica","bold");doc.setFontSize(12);doc.text(subtitle,105,68,{align:"center"});
+  doc.setDrawColor(169,130,22);doc.line(28,73,182,73);
+  doc.setFont("helvetica","normal");doc.setFontSize(8);doc.setTextColor(90,105,95);
+  doc.text("Jadwal Ubudiyah • Masjid Raden Rahmat Merjosari Malang",105,282,{align:"center"});
+  doc.text(`Halaman ${pageNo}`,105,287,{align:"center"});
+  doc.setDrawColor(169,130,22);doc.line(28,277,182,277);
+}
+function pdfCell(doc,x,y,w,h,text,opts={}){
+  const fill=opts.fill||[255,255,255], color=opts.color||[15,75,57];
+  doc.setFillColor(...fill);doc.setDrawColor(211,218,205);doc.setLineWidth(.25);
+  doc.roundedRect(x,y,w,h,1.5,1.5,"FD");
+  doc.setTextColor(...color);doc.setFont("helvetica",opts.bold?"bold":"normal");
+  doc.setFontSize(opts.size||8);
+  const lines=doc.splitTextToSize(String(text||"-"),w-4);
+  const shown=lines.slice(0,2);
+  const lineH=(opts.size||8)*.42;
+  const start=y+h/2-((shown.length-1)*lineH)/2+1;
+  doc.text(shown,x+w/2,start,{align:"center",maxWidth:w-4});
+}
+function buildRawatibPage(doc,year){
+  pdfHeader(doc,"JADWAL IMAM SHOLAT RAWATIB",`PERIODE TAHUN ${year}`,1);
+  doc.setTextColor(60,83,70);doc.setFont("helvetica","normal");doc.setFontSize(8);
+  doc.text("Jadwal imam lima waktu berdasarkan hari",105,80,{align:"center"});
+  const keys=["shubuh","dhuhur","ashar","maghrib","isya"];
+  const labels=["HARI","SHUBUH","DHUHUR","ASHAR","MAGHRIB","ISYA"];
+  const x0=15, widths=[23,31,31,31,31,31], headY=87, headH=13;
+  let x=x0;
+  labels.forEach((t,i)=>{pdfCell(doc,x,headY,widths[i],headH,t,{fill:[0,91,67],color:[255,255,255],bold:true,size:7.5});x+=widths[i]+1;});
+  const days=["Ahad","Senin","Selasa","Rabu","Kamis","Jum'at","Sabtu"];
+  days.forEach((day,r)=>{
+    let xx=x0;const y=headY+headH+2+r*19;
+    const row=[day,...keys.map(k=>imam?.[day]?.[k]||"-")];
+    row.forEach((v,i)=>{pdfCell(doc,xx,y,widths[i],17,v,{fill:r%2?[255,255,255]:[239,244,234],bold:i===0,size:i===0?7.5:6.8});xx+=widths[i]+1;});
+  });
+  doc.setTextColor(80,100,88);doc.setFont("helvetica","italic");doc.setFontSize(8);
+  doc.text("Semoga Allah SWT memberkahi para imam dan seluruh jamaah.",105,248,{align:"center"});
+}
+function addJumatPages(doc,year,startPage=1){
+  const rows=jumat.filter(x=>String(x[0]).startsWith(String(year))).sort((a,b)=>a[0].localeCompare(b[0]));
+  if(!rows.length){alert(`Data jadwal Jumat tahun ${year} belum tersedia.`);return false;}
+  const perPage=13;
+  for(let offset=0;offset<rows.length;offset+=perPage){
+    if(offset>0)doc.addPage();
+    const page=Math.floor(offset/perPage)+1;
+    pdfHeader(doc,"JADWAL PETUGAS SHOLAT JUMAT",`TAHUN ${year} • HALAMAN ${page}`,startPage+page-1);
+    const x=[14,45,94,137], w=[30,48,42,59], headers=["TANGGAL","MUADZIN","BILAL","KHATIB & IMAM"];
+    let y=82;
+    headers.forEach((h,i)=>pdfCell(doc,x[i],y,w[i],12,h,{fill:[0,91,67],color:[255,255,255],bold:true,size:7}));
+    rows.slice(offset,offset+perPage).forEach((r,i)=>{
+      y=96+i*13.1;
+      const date=new Date(r[0]+"T00:00:00");
+      const dateText=new Intl.DateTimeFormat("id-ID",{day:"2-digit",month:"short",year:"numeric"}).format(date);
+      [dateText,r[1],r[2],r[3]].forEach((v,j)=>pdfCell(doc,x[j],y,w[j],11.5,v,{fill:i%2?[255,255,255]:[239,244,234],bold:j===0,size:j===0?7:7.2}));
+    });
+  }
+  return true;
+}
+function savePDF(doc,name){doc.save(name);}
+function downloadRawatibPDF(){
+  const doc=pdfReady();if(!doc)return;
+  const year=publicationYear();buildRawatibPage(doc,year);
+  savePDF(doc,`Flyer-Jadwal-Imam-Rawatib-${year}.pdf`);
+}
+function downloadJumatPDF(){
+  const doc=pdfReady();if(!doc)return;
+  const year=publicationYear();if(addJumatPages(doc,year,1))savePDF(doc,`Flyer-Jadwal-Petugas-Jumat-${year}.pdf`);
+}
+function downloadCombinedPDF(){
+  const doc=pdfReady();if(!doc)return;
+  const year=publicationYear();buildRawatibPage(doc,year);
+  if(addJumatPages(doc,year,2))savePDF(doc,`Publikasi-Jadwal-Ubudiyah-Gabungan-${year}.pdf`);
 }
 async function initAuth(){
   const {data}=await sb.auth.getSession();
@@ -611,7 +776,7 @@ async function initAuth(){
     } else { await sb.auth.signOut(); currentUser=null; }
   }
 }
-async function boot(){await loadDatabase();setupDateNavigation();render();await initAuth();if(isAdmin){buildImam();buildJumatList();}}
+async function boot(){refreshPublicationYears();await loadDatabase();setupDateNavigation();render();await initAuth();if(isAdmin){buildImam();buildJumatList();}}
 boot();
 updateClock();
 setInterval(updateClock,1000);
